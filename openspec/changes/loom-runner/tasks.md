@@ -41,7 +41,7 @@
 ## 7. Manual acceptance (owner, on the Strix Halo box)
 
 - [ ] 7.1 Run the read-only checks from the host guidelines on the box and record the results (kernel, firmware, TTM limit, any SELinux denials, LAN port reachability); verify each check has a recorded pass, or a noted host-side follow-up that is the owner's decision
-- [ ] 7.2 Pull the edge image and run the preflight on the box; verify it lists the gfx1151 device, passes the empty-server access check, reports unlimited locked memory, and prints host facts that match the box's own sysfs values
+- [x] 7.2 Pull the edge image and run the preflight on the box; verify it lists the gfx1151 device, passes the empty-server access check, reports unlimited locked memory, and prints host facts that match the box's own sysfs values
 - [ ] 7.3 Fetch `loom-fun/unsloth-Qwen3-0.6B-loom` through the compose project; verify the package appears under `data/models` with its `model.json`, that a second fetch downloads no weights, and that the server registers it as ready with no `HF_TOKEN` in its environment
 - [ ] 7.4 Serve the fetched package on the GPU and run `scripts/smoke.sh`; verify a chat completion succeeds through the proxy and that the process runs as the non-root user with unlimited memlock
 - [ ] 7.5 From a second machine on the LAN, verify a chat completion succeeds, a model registration is rejected by the proxy, the same registration works from the box through the admin port, and only the proxy holds a LAN-facing port
