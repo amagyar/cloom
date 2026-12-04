@@ -55,12 +55,13 @@ docker run --rm -i rhysd/actionlint:latest - < .github/workflows/ci.yml
 
 ## Publishing
 
-Two repository secrets and one variable, both set on GitHub:
+Three repository settings on GitHub, two variables and one secret:
 
 | Setting | Value |
 |---|---|
-| Secret `DOCKERHUB_USERNAME`, secret `DOCKERHUB_TOKEN` | A Docker Hub account and an access token for it |
-| Variable `DOCKERHUB_REPO` | The repository to push to, for example `your-user/cloom-runner` |
+| Variable `DOCKERHUB_USERNAME` | The Docker Hub user name |
+| Secret `DOCKERHUB_TOKEN` | A Docker Hub access token for that user (Read & Write) |
+| Variable `DOCKERHUB_REPO` | The repository to push to, `<dockerhub-user>/cloom-runner`. A personal account can push only into its own namespace, so the user name in the repository must match `DOCKERHUB_USERNAME` |
 
 Until they exist, the publish job is skipped with a notice and the rest of CI is unaffected.
 
