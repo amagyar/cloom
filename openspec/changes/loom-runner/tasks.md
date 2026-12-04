@@ -9,14 +9,14 @@
 ## 2. CI: build and image checks
 
 - [ ] 2.1 Add the workflow that runs on every push and pull request on GitHub-hosted runners only: `openspec validate --strict` on all changes plus the build script, and verify a green run for both a push and a pull request and that the workflow file contains no `self-hosted` label
-- [ ] 2.2 Add the image checks to that workflow (installed version matches the tag, `loom-serve --help`, `loom-run --list_drivers` lists `amdgpu`) and verify the job fails when a check is given a deliberately wrong expected version
+- [x] 2.2 Add the image checks to that workflow (installed version matches the tag, `loom-serve --help`, `loom-run --list_drivers` lists `amdgpu`) and verify the job fails when a check is given a deliberately wrong expected version
 
 ## 3. Compose project and entrypoints
 
 - [x] 3.1 Write the entrypoint wrapper with the `fetch` and `serve` subcommands per design D5/D6 (serve: the default device URI with the active wait, a caller-supplied device or flags passed verbatim, the listener on the internal network; fetch: a one-off `loom-fetch` into the models storage with `HF_TOKEN` used only for that invocation) and verify the CI image checks print usage for both subcommands
 - [x] 3.2 Define the compose project per design D3/D6 (the `loom` service with device grants, unlimited memlock, `render`/`video` groups, the `./data` bind mount through `LOOM_DATA_DIR` with the uid/gid variables; the internal network; the Caddy proxy with its allowlist Caddyfile; the host-loopback-only admin port; healthcheck and restart policy) and verify `docker compose config` passes in CI and renders the LAN port, the admin port and the data mount
 - [x] 3.3 Add the CPU end-to-end job to CI per design D11 (start the stack with the server on the CPU device serving the SDK's tiny-text model, pinned to the installed wheel's release tag) and verify the job asserts the documented reply through the proxy, a rejected model registration through the proxy, and only the proxy holding a LAN-facing port
-- [ ] 3.4 Verify the proxy fails closed: in a scratch branch widen the Caddyfile to allow `/v1/models/register` and confirm the CPU end-to-end job fails, then confirm it is green again on `main`
+- [x] 3.4 Verify the proxy fails closed: in a scratch branch widen the Caddyfile to allow `/v1/models/register` and confirm the CPU end-to-end job fails, then confirm it is green again on `main`
 
 ## 4. Preflight and host guidelines
 
