@@ -4,7 +4,7 @@
 #   cp .env.example .env            # optional: ports, data directory, group ids
 #   mkdir -p data                   # owned by you; a runtime would create a missing one as root
 #   docker compose run --rm loom preflight
-#   docker compose run --rm loom fetch huggingface:loom-fun/unsloth-Qwen3-0.6B-loom
+#   docker compose run --rm loom fetch huggingface:loom-fun/unsloth-Qwen3-0.6B-loom --preset chat
 #   LOOM_PACKAGES=<printed by fetch> docker compose up -d
 #
 # On a machine without an AMD GPU (CI, CPU-only development) add: -f compose.cpu.yaml

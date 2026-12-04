@@ -18,7 +18,7 @@ docker compose run --rm loom preflight
 | The GPU device nodes | Loom opens `/dev/kfd` and `/dev/dri/renderD*` directly, without ROCm | `ls -l /dev/kfd /dev/dri` | A driver or firmware problem; the preflight names the missing node |
 | Your user can run Docker | Every command in the README goes through `docker compose` | `docker info > /dev/null` | Add yourself to the `docker` group and log in again |
 | A rootful container runtime | The project asks for unlimited locked memory, which the 0.2.0 weight loader needs; a rootless runtime cannot grant it and silently keeps the user's limit | The preflight's `locked memory (memlock)` line | Use rootful Docker, or rootful Podman |
-| The group ids of `render` and `video` | The container is given these groups so it can open the device nodes without root | `getent group render video` | Put the two ids in `.env` as `LOOM_RENDER_GID` and `LOOM_VIDEO_GID` (the defaults are Fedora's) |
+| The group ids of `render` and `video` | The container is given these groups so it can open the device nodes without root | `getent group render video` | Put each line's third field (`render:x:105:...` means `105`) in `.env` as `LOOM_RENDER_GID` and `LOOM_VIDEO_GID` |
 
 ## GPU-usable memory
 

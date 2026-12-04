@@ -47,8 +47,10 @@ Specs: gpu-passthrough (discovery verified as access; host facts reported).
 ## 3. Fetch, then serve without credentials (task 7.3)
 
 ```sh
-docker compose run --rm loom fetch huggingface:loom-fun/unsloth-Qwen3-0.6B-loom
+docker compose run --rm loom fetch huggingface:loom-fun/unsloth-Qwen3-0.6B-loom --preset chat
 ```
+
+(Without `--preset chat`, this card opens a picker with three presets, or fails without a terminal. The SDK's `SOURCE:PRESET` shorthand for the same thing gets the repository name wrong on SDK 0.2.0 and 0.3.0.)
 
 **Expected:** the progress ends with `Complete`, and the last line is `serve it with:  LOOM_PACKAGES=<dir> docker compose up -d`. The package is under `data/models/<dir>/` with a `model.json`.
 

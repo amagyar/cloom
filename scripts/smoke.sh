@@ -27,7 +27,10 @@ fetch step.
 
 Environment:
   COMPOSE        compose command (default: docker compose; podman works too)
+  PRESET         preset to select for SOURCE (default: chat, the preset loom-fun cards
+                 tune for Strix Halo; set PRESET= to let the SDK choose)
   SMOKE_TIMEOUT  seconds to wait for the model to answer (600)
+  HF_TOKEN       optional; reaches only the fetch step
 EOF
 }
 
@@ -51,14 +54,34 @@ if [ ! -d "$data_dir" ]; then
 fi
 
 step "preflight"
-"${compose[@]}" run --rm --no-deps loom preflight
+# `if !` keeps `set -e` from ending the script here without a word; the preflight's own
+# output above says what is wrong.
+if ! "${compose[@]}" run --rm --no-deps loom preflight; then
+  fail "the preflight did not pass. Fix what it reports above (see docs/host-guidelines.md) and run this again."
+fi
 
 step "fetch $source_"
 token_args=()
 if [ -n "${HF_TOKEN:-}" ]; then
   token_args=(-e HF_TOKEN)
 fi
-output="$("${compose[@]}" run --rm --no-deps ${token_args[@]+"${token_args[@]}"} loom fetch "$source_" 2>&1)"
+preset_args=()
+preset="${PRESET-chat}"
+if [ -n "$preset" ]; then
+  # A card can ship several presets and then insists that one is named. The SDK's
+  # documented shorthand for that (SOURCE:PRESET) corrupts the repository name on
+  # SDK 0.2.0 and 0.3.0, so the preset is named with the flag instead.
+  preset_args=(--preset "$preset")
+fi
+# No TTY and no interaction: a script must never wait on a hidden prompt.
+set +e
+output="$("${compose[@]}" run --rm --no-TTY --no-deps ${token_args[@]+"${token_args[@]}"} loom fetch "$source_" ${preset_args[@]+"${preset_args[@]}"} --no-input 2>&1)"
+status=$?
+set -e
+if [ "$status" -ne 0 ]; then
+  printf '%s\n' "$output" | tail -n 15 >&2
+  fail "the fetch exited with status $status"
+fi
 # The fetch step prints how to serve what it installed; the card decides its own id,
 # so the install directory is not always the repository name.
 package="$(printf '%s\n' "$output" | sed -n 's/^serve it with:  LOOM_PACKAGES=\([^ ]*\) .*/\1/p' | tail -n 1)"
