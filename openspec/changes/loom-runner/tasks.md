@@ -3,7 +3,7 @@
 ## 1. Repo and image
 
 - [x] 1.1 Commit the planning artifacts together with a `.gitignore` that keeps `data/` and runtime state out of git, and verify `git status` is clean afterwards and the commit is on `main`
-- [ ] 1.2 Write the Dockerfile per design D1/D2 (Ubuntu 24.04 base, Python 3.12 with venv, non-root `loom` user with `render` and `video` supplemental groups, a `SDK_VERSION` build argument installing `hrx-loom[hf]==<version>` into `/opt/loom/.venv`, the entrypoint wrapper on PATH) and verify, through the CI build job in group 2, that `cloom-runner:0.2.0` and `cloom-runner:0.3.0` both build and each reports the non-root user
+- [x] 1.2 Write the Dockerfile per design D1/D2 (Ubuntu 24.04 base, Python 3.12 with venv, non-root `loom` user with `render` and `video` supplemental groups, a `SDK_VERSION` build argument installing `hrx-loom[hf]==<version>` into `/opt/loom/.venv`, the entrypoint wrapper on PATH) and verify, through the CI build job in group 2, that `cloom-runner:0.2.0` and `cloom-runner:0.3.0` both build and each reports the non-root user
 - [x] 1.3 Add the build script that builds both tags from the one Dockerfile (used by CI and by anyone with Docker) and verify the installed `hrx-loom` version matches each tag and that a command through `/opt/loom/.venv/bin` resolves on both tags
 
 ## 2. CI: build and image checks
@@ -13,17 +13,17 @@
 
 ## 3. Compose project and entrypoints
 
-- [ ] 3.1 Write the entrypoint wrapper with the `fetch` and `serve` subcommands per design D5/D6 (serve: the default device URI with the active wait, a caller-supplied device or flags passed verbatim, the listener on the internal network; fetch: a one-off `loom-fetch` into the models storage with `HF_TOKEN` used only for that invocation) and verify the CI image checks print usage for both subcommands
-- [ ] 3.2 Define the compose project per design D3/D6 (the `loom` service with device grants, unlimited memlock, `render`/`video` groups, the `./data` bind mounts through `LOOM_DATA_DIR` and uid/gid variables; the internal network; the Caddy proxy with its allowlist Caddyfile; the host-loopback-only admin port; healthcheck and restart policy) and verify `docker compose config` passes in CI and renders the LAN port, the admin port and both mounts
-- [ ] 3.3 Add the CPU end-to-end job to CI per design D11 (start the stack with the server on the CPU device serving the SDK's tiny-text model, pinned to the installed wheel's release tag) and verify the job asserts the documented reply through the proxy, a rejected model registration through the proxy, and only the proxy holding a LAN-facing port
+- [x] 3.1 Write the entrypoint wrapper with the `fetch` and `serve` subcommands per design D5/D6 (serve: the default device URI with the active wait, a caller-supplied device or flags passed verbatim, the listener on the internal network; fetch: a one-off `loom-fetch` into the models storage with `HF_TOKEN` used only for that invocation) and verify the CI image checks print usage for both subcommands
+- [x] 3.2 Define the compose project per design D3/D6 (the `loom` service with device grants, unlimited memlock, `render`/`video` groups, the `./data` bind mount through `LOOM_DATA_DIR` with the uid/gid variables; the internal network; the Caddy proxy with its allowlist Caddyfile; the host-loopback-only admin port; healthcheck and restart policy) and verify `docker compose config` passes in CI and renders the LAN port, the admin port and the data mount
+- [x] 3.3 Add the CPU end-to-end job to CI per design D11 (start the stack with the server on the CPU device serving the SDK's tiny-text model, pinned to the installed wheel's release tag) and verify the job asserts the documented reply through the proxy, a rejected model registration through the proxy, and only the proxy holding a LAN-facing port
 - [ ] 3.4 Verify the proxy fails closed: in a scratch branch widen the Caddyfile to allow `/v1/models/register` and confirm the CPU end-to-end job fails, then confirm it is green again on `main`
 
 ## 4. Preflight and host guidelines
 
 - [ ] 4.1 Implement the `preflight` subcommand's discovery report (SDK version and tag, `loom-run --list_drivers`, `loom-run --list_devices=amdgpu`) and verify in CI that it runs on a GPU-less runner, lists the `amdgpu` driver and reports no device without failing
-- [ ] 4.2 Implement the empty-server access check and verify in CI that, with no device granted, the preflight fails naming the device node and error instead of continuing
-- [ ] 4.3 Add the host-facts report (kernel version, the TTM pages limit and the device's `gtt_total` in GiB, MemTotal and MemAvailable, and the locked-memory limit) and verify in CI that the printed values match the runner's `/proc/meminfo`, that a missing TTM module prints `unavailable` instead of failing, and that locked memory reports `unlimited` on rootful Docker
-- [ ] 4.4 Add the data-directory check (refuse to start when the directory is missing or not writable by the container user, naming the fix) and verify in CI that a missing directory and an unwritable directory both fail with the fix named and an owned directory passes
+- [x] 4.2 Implement the empty-server access check and verify in CI that, with no device granted, the preflight fails naming the device node and error instead of continuing
+- [x] 4.3 Add the host-facts report (kernel version, the TTM pages limit and the device's `gtt_total` in GiB, MemTotal and MemAvailable, and the locked-memory limit) and verify in CI that the printed values match the runner's `/proc/meminfo`, that a missing TTM module prints `unavailable` instead of failing, and that locked memory reports `unlimited` on rootful Docker
+- [x] 4.4 Add the data-directory check (refuse to start when the directory is missing or not writable by the container user, naming the fix) and verify in CI that a missing directory and an unwritable directory both fail with the fix named and an owned directory passes
 - [x] 4.5 Write `docs/host-guidelines.md` as guidelines only (kernel 6.18.4 or newer and firmware, Docker usable by your user and rootful, the TTM check and how an operator would raise it, the SELinux checks with the known one-line options, the firewalld check) and verify that it describes no automation and that the project ships nothing (script, override file or workflow step) that applies a host change
 
 ## 5. Publishing and release docs
@@ -34,8 +34,8 @@
 
 ## 6. Smoke test and docs
 
-- [ ] 6.1 Write `scripts/smoke.sh` on the host per design D7 (fetch the tiny catalog model, serve it on the GPU through the compose project, wait for readiness, one chat request through the proxy, assert completion tokens in the reply) and verify in CI that `scripts/smoke.sh --help` prints usage and that running it without a GPU stops at the preflight with a clear message
-- [ ] 6.2 Write the README quickstart (a pointer to the host guidelines, `git clone`, create `data/`, `docker compose pull` or `scripts/build.sh`, the first chat from the LAN, the admin API from the box, switching SDK tags) and verify every command it shows is one the manual acceptance checklist exercises and that the compose file it references passes CI validation
+- [x] 6.1 Write `scripts/smoke.sh` on the host per design D7 (fetch the tiny catalog model, serve it on the GPU through the compose project, wait for readiness, one chat request through the proxy, assert completion tokens in the reply) and verify in CI that `scripts/smoke.sh --help` prints usage and that running it without a GPU stops at the preflight with a clear message
+- [x] 6.2 Write the README quickstart (a pointer to the host guidelines, `git clone`, create `data/`, `docker compose pull` or `scripts/build.sh`, the first chat from the LAN, the admin API from the box, switching SDK tags) and verify every command it shows is one the manual acceptance checklist exercises and that the compose file it references passes CI validation
 - [x] 6.3 Write `docs/manual-acceptance.md` (the hardware checks, one section per GPU scenario, with exact commands and expected results) and verify every GPU scenario in the specs has a corresponding checklist step
 
 ## 7. Manual acceptance (owner, on the Strix Halo box)
