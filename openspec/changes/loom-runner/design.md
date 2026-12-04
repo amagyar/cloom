@@ -81,7 +81,7 @@ Every push and pull request runs one workflow:
 
 The CPU end-to-end test rests on two SDK facts: the tiny-text example (four prompt tokens, two completion tokens, reply `bx` to `abxa` with `max_tokens` 2) runs on CPU with `--device=task --pool_backing=fixed`, and its card URL is pinned to the installed wheel's release tag, as the SDK docs instruct, so model and server speak the same text ABI. It exercises fetch, serve, readiness, the proxy allowlist and the ports. It cannot exercise anything the GPU path changes: device grants, the active wait, or real model sizes.
 
-Publishing is a separate job that needs the checks green, two repository secrets (`DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`) and one repository variable naming the Docker Hub repository. On a push to `main` it pushes `<sdk>-edge`; on a `v*` tag it pushes `<sdk>`, `<sdk>-<version>` and `<sdk>-<version>-<sha>`, with `latest` following the default SDK line. Pull requests never publish, and the job is guarded so a pull request cannot reach the secrets. Alternatives: GHCR with the built-in `GITHUB_TOKEN` (no second account) was passed over because the owner chose Docker Hub; publishing only on version tags was rejected because the owner's manual test loop would need a tag per iteration.
+Publishing is a separate job that needs the checks green and three repository settings: the Docker Hub user name and the repository as repository variables (`DOCKERHUB_USERNAME`, `DOCKERHUB_REPO`; a user name is not a secret) and the access token as a secret (`DOCKERHUB_TOKEN`). On a push to `main` it pushes `<sdk>-edge`; on a `v*` tag it pushes `<sdk>`, `<sdk>-<version>` and `<sdk>-<version>-<sha>`, with `latest` following the default SDK line. Pull requests never publish, and the job is guarded so a pull request cannot reach the secrets. Alternatives: GHCR with the built-in `GITHUB_TOKEN` (no second account) was passed over because the owner chose Docker Hub; publishing only on version tags was rejected because the owner's manual test loop would need a tag per iteration.
 
 Manual acceptance: `docs/manual-acceptance.md` lists the hardware checks, one section per GPU scenario, with exact commands and expected results, and the tasks track each one. The CI summary states that its coverage is CPU-only and names the checklist.
 
@@ -97,7 +97,7 @@ The development loop from a machine without Docker or a GPU is therefore: edit, 
 - [The host-loopback admin port is unauthenticated] -> Acceptable: only processes on the box can reach it; documented.
 - [The proxy allowlist may lag new SDK endpoints] -> Routes are a config edit, no rebuild; the CPU end-to-end test checks one chat and one rejected registration through the proxy; blocked routes fail closed.
 - [SELinux or firewalld on some hosts may need a one-time change] -> The host guidelines name the checks and the known one-line options; applying them is the operator's decision, never the project's.
-- [Publishing depends on Docker Hub secrets] -> The build and check jobs need none; the publish job is skipped until the secrets exist.
+- [Publishing depends on the Docker Hub settings] -> The build and check jobs need none; the publish job is skipped until the settings exist.
 - [The box has one GPU, and the future workbench needs it too] -> Serve and port work happen at different times; the workbench proposal already records the constraint.
 
 ## Migration Plan

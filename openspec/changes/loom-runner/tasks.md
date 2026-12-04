@@ -28,7 +28,7 @@
 
 ## 5. Publishing and release docs
 
-- [ ] 5.1 Add the publish job per design D11 (on push to `main` push `<sdk>-edge`; on `v*` tags push `<sdk>`, `<sdk>-<version>` and `<sdk>-<version>-<sha>`; never on pull requests; Docker Hub repository named by a repository variable, credentials from the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets) and verify, after the owner adds the secret and variable on GitHub, that a `main` push makes both edge tags pullable and a pull-request run pushes nothing
+- [ ] 5.1 Add the publish job per design D11 (on push to `main` push `<sdk>-edge`; on `v*` tags push `<sdk>`, `<sdk>-<version>` and `<sdk>-<version>-<sha>`; never on pull requests; Docker Hub repository named by a repository variable, the user name and repository from the `DOCKERHUB_USERNAME` and `DOCKERHUB_REPO` variables and the token from the `DOCKERHUB_TOKEN` secret) and verify, after the owner adds the secret and variable on GitHub, that a `main` push makes both edge tags pullable and a pull-request run pushes nothing
 - [ ] 5.2 Write `docs/ci.md` (what CI covers, that it has no GPU and names the manual acceptance checklist, how to run the checks locally with Docker, how to cut a release) and verify every documented command runs as written
 - [ ] 5.3 Cut a first pre-release version tag and verify the stable and per-build tags for both SDK versions are pullable from Docker Hub with the expected names
 

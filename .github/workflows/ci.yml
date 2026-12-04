@@ -232,19 +232,19 @@ jobs:
       - name: Check for Docker Hub credentials
         id: credentials
         env:
-          HAS_CREDENTIALS: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+          HAS_CREDENTIALS: ${{ vars.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
           HAS_REPOSITORY: ${{ vars.DOCKERHUB_REPO != '' }}
         run: |
           if [ "$HAS_CREDENTIALS" = "true" ] && [ "$HAS_REPOSITORY" = "true" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "No Docker Hub secrets (DOCKERHUB_USERNAME, DOCKERHUB_TOKEN) or no DOCKERHUB_REPO variable: not publishing."
+            echo "No Docker Hub settings: variables DOCKERHUB_USERNAME and DOCKERHUB_REPO, secret DOCKERHUB_TOKEN. Not publishing."
           fi
       - uses: docker/login-action@v4
         if: steps.credentials.outputs.ready == 'true'
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Compute tags
         id: tags
