@@ -8,7 +8,7 @@
 
 ## 2. CI: build and image checks
 
-- [ ] 2.1 Add the workflow that runs on every push and pull request on GitHub-hosted runners only: `openspec validate --strict` on all changes plus the build script, and verify a green run for both a push and a pull request and that the workflow file contains no `self-hosted` label
+- [x] 2.1 Add the workflow that runs on every push and pull request on GitHub-hosted runners only: `openspec validate --strict` on all changes plus the build script, and verify a green run for both a push and a pull request and that the workflow file contains no `self-hosted` label
 - [x] 2.2 Add the image checks to that workflow (installed version matches the tag, `loom-serve --help`, `loom-run --list_drivers` lists `amdgpu`) and verify the job fails when a check is given a deliberately wrong expected version
 
 ## 3. Compose project and entrypoints
@@ -20,7 +20,7 @@
 
 ## 4. Preflight and host guidelines
 
-- [ ] 4.1 Implement the `preflight` subcommand's discovery report (SDK version and tag, `loom-run --list_drivers`, `loom-run --list_devices=amdgpu`) and verify in CI that it runs on a GPU-less runner, lists the `amdgpu` driver and reports no device without failing
+- [x] 4.1 Implement the `preflight` subcommand's discovery report (SDK version and tag, `loom-run --list_drivers`, `loom-run --list_devices=amdgpu`) and verify in CI that it runs on a GPU-less runner, lists the `amdgpu` driver and reports no device without failing
 - [x] 4.2 Implement the empty-server access check and verify in CI that, with no device granted, the preflight fails naming the device node and error instead of continuing
 - [x] 4.3 Add the host-facts report (kernel version, the TTM pages limit and the device's `gtt_total` in GiB, MemTotal and MemAvailable, and the locked-memory limit) and verify in CI that the printed values match the runner's `/proc/meminfo`, that a missing TTM module prints `unavailable` instead of failing, and that locked memory reports `unlimited` on rootful Docker
 - [x] 4.4 Add the data-directory check (refuse to start when the directory is missing or not writable by the container user, naming the fix) and verify in CI that a missing directory and an unwritable directory both fail with the fix named and an owned directory passes
