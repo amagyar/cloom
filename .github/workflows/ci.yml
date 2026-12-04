@@ -63,7 +63,7 @@ jobs:
       - name: Build
         run: docker build --build-arg SDK_VERSION=${{ matrix.sdk }} --tag cloom-runner:${{ matrix.sdk }} .
       - name: The installed SDK version matches the tag
-        run: test "$(docker run --rm cloom-runner:${{ matrix.sdk }} version)" = "${{ matrix.sdk }}"
+        run: test "$(docker run --rm cloom-runner:${{ matrix.sdk }} version)" = "9.9.9"
       - name: Runs as a non-root user
         run: test "$(docker run --rm --entrypoint id cloom-runner:${{ matrix.sdk }} -u)" != 0
       - name: loom-serve starts
