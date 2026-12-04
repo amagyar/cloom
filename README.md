@@ -34,10 +34,12 @@ Check the machine, fetch a model, serve it:
 
 ```sh
 docker compose run --rm loom preflight
-docker compose run --rm loom fetch huggingface:loom-fun/unsloth-Qwen3-0.6B-loom
+docker compose run --rm loom fetch huggingface:loom-fun/unsloth-Qwen3-0.6B-loom --preset chat
 # the fetch prints the line to use, for example:
 LOOM_PACKAGES=<printed by fetch> docker compose up -d
 ```
+
+Cards can ship several presets (ready-made serving configurations), and the fetch then needs one named. For loom-fun cards on Strix Halo that is `chat`; `--list` shows what a card offers. Name it with `--preset`: the SDK's documented `SOURCE:PRESET` shorthand gets the repository name wrong on SDK 0.2.0 and 0.3.0.
 
 From any machine on the LAN:
 
