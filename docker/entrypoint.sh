@@ -89,6 +89,61 @@ locked_memory_fact() {
   return 0
 }
 
+# Loom places GPU staging memory on a NUMA node with set_mempolicy(2). Docker's default
+# syscall filter refuses that call unless the container has CAP_SYS_NICE, and the refusal
+# only shows on the first request, as PERMISSION_DENIED [memory_create]. An empty server
+# never allocates staging memory, so test the call itself, before anyone waits on a download.
+numa_placement_probe() {
+  # glibc has no wrapper for set_mempolicy(2) (that is libnuma's job), so, like Loom itself,
+  # go through syscall(2). MPOL_DEFAULT with no mask is a valid no-op policy that only
+  # tests whether the call is permitted.
+  python - <<'PY'
+import ctypes
+import platform
+import sys
+
+SYSCALL_NUMBERS = {"x86_64": 238, "aarch64": 237}  # SYS_set_mempolicy
+try:
+    number = SYSCALL_NUMBERS[platform.machine()]
+except KeyError:
+    sys.exit(f"no syscall number for {platform.machine()}")
+libc = ctypes.CDLL(None, use_errno=True)
+libc.syscall.restype = ctypes.c_long
+ctypes.set_errno(0)
+MPOL_DEFAULT = 0
+rc = libc.syscall(ctypes.c_long(number), ctypes.c_int(MPOL_DEFAULT), ctypes.c_void_p(None), ctypes.c_ulong(0))
+if rc == 0:
+    print("allowed")
+elif ctypes.get_errno() == 1:
+    print("refused with EPERM")
+else:
+    print(f"refused with errno {ctypes.get_errno()}")
+PY
+}
+
+numa_placement_fact() {
+  local result status=0
+  result="$(numa_placement_probe)" || status=$?
+  if [ "$status" -ne 0 ] || [ -z "$result" ]; then
+    warn "NUMA memory placement (set_mempolicy) could not be tested ($result). It is needed to load weights on the GPU."
+    return 1
+  fi
+  case "$result" in
+    allowed)
+      ok "NUMA memory placement (set_mempolicy): allowed"
+      return 0
+      ;;
+    "refused with EPERM")
+      warn "NUMA memory placement (set_mempolicy) is refused with EPERM. Loom places its GPU staging memory through this call, so the first request would fail with PERMISSION_DENIED [memory_create]. The container needs the SYS_NICE capability (compose: cap_add: SYS_NICE)."
+      return 1
+      ;;
+    *)
+      warn "NUMA memory placement (set_mempolicy): $result. It is needed to load weights on the GPU."
+      return 1
+      ;;
+  esac
+}
+
 # ---------------------------------------------------------------------- fetch
 
 # After a failed fetch without a named preset, say what to type. The SDK's own message
@@ -320,6 +375,7 @@ cmd_preflight() {
 
   say "-- run recipe (what this container was granted)"
   locked_memory_fact || rc=1
+  numa_placement_fact || rc=1
 
   say "-- host facts (read-only: the image cannot change them)"
   host_facts

@@ -67,6 +67,12 @@ services:
       - label=disable
 ```
 
+## A first request fails with `PERMISSION_DENIED [memory_create]`
+
+The server starts, the preflight's empty server passes, and the first real request fails with `PERMISSION_DENIED; [memory_create] libamdf ERRNO status 0x1`. That is not SELinux, and turning security labels off does not help: Loom places its GPU staging memory on a NUMA node, and Docker's default syscall filter refuses the placement calls (`set_mempolicy`, `mbind`) unless the container has the `SYS_NICE` capability.
+
+The project's `compose.yaml` grants that capability, and the preflight tests the call directly (`NUMA memory placement (set_mempolicy): allowed`). If you run the image through your own compose file or override, or with plain `docker run`, add it yourself: `cap_add: [SYS_NICE]`, or `--cap-add SYS_NICE`.
+
 ## Firewalld
 
 Docker adds its own rules for published ports, so the LAN port usually works without touching firewalld. If another machine cannot reach the proxy, open the port in the active zone:
