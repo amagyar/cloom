@@ -1,0 +1,7 @@
+# Keep the build context small: model data can be tens of gigabytes.
+data/
+.git/
+.github/
+openspec/
+docs/
+*.md

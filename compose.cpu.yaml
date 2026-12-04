@@ -1,0 +1,12 @@
+# For machines without an AMD GPU: CI, CPU-only development. Merged over compose.yaml.
+#
+#   docker compose -f compose.yaml -f compose.cpu.yaml up -d
+#
+# The server then needs a device it can open without a GPU, for example:
+#   LOOM_SERVE_ARGS="--device=task --pool_backing=fixed --model=tiny-text"
+#
+# "!override" clears the base file's list instead of appending to it (Compose 2.24+).
+services:
+  loom:
+    devices: !override []
+    group_add: !override []

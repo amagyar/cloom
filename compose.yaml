@@ -1,0 +1,69 @@
+# cloom-runner: the Loom server on an internal network, plus a proxy that publishes the
+# inference API to the LAN. The server's own port is reachable from this host only.
+#
+#   cp .env.example .env            # optional: ports, data directory, group ids
+#   mkdir -p data                   # owned by you; a runtime would create a missing one as root
+#   docker compose run --rm loom preflight
+#   docker compose run --rm loom fetch huggingface:loom-fun/unsloth-Qwen3-0.6B-loom
+#   LOOM_PACKAGES=<printed by fetch> docker compose up -d
+#
+# On a machine without an AMD GPU (CI, CPU-only development) add: -f compose.cpu.yaml
+name: cloom
+
+services:
+  loom:
+    image: ${LOOM_IMAGE:-cloom-runner}:${LOOM_SDK:-0.2.0}
+    # Run as the user who owns the data directory, with the host's render and video groups
+    # so the GPU device nodes can be opened without root.
+    user: "${LOOM_UID:-1000}:${LOOM_GID:-1000}"
+    group_add:
+      - "${LOOM_RENDER_GID:-104}"
+      - "${LOOM_VIDEO_GID:-39}"
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    # The 0.2.0 weight loader pins more memory than the stock limit allows.
+    ulimits:
+      memlock: -1
+    environment:
+      LOOM_DATA_DIR: /data
+      LOOM_DATA_HOST: ${LOOM_DATA_DIR:-./data}
+      LOOM_PACKAGES: ${LOOM_PACKAGES:-}
+      LOOM_SERVE_ARGS: ${LOOM_SERVE_ARGS:-}
+    volumes:
+      - ${LOOM_DATA_DIR:-./data}:/data
+    ports:
+      # The full API, model registration included: this host's loopback only.
+      - "127.0.0.1:${LOOM_ADMIN_PORT:-8170}:8080"
+    command: ["serve"]
+    restart: unless-stopped
+    # On SIGTERM loom-serve finishes the requests it has accepted before it frees device
+    # memory. Docker's 10 s default would kill it mid-request; an hour is "until done" for
+    # any real request while still bounding a stuck process.
+    stop_grace_period: 1h
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-m", "3", "http://127.0.0.1:8080/readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - internal
+
+  proxy:
+    image: ${CADDY_IMAGE:-caddy}:2
+    # The only LAN-facing listener. It forwards the inference endpoints to the server and
+    # rejects everything else; see Caddyfile.
+    ports:
+      - "${LOOM_LAN_ADDRESS:-0.0.0.0}:${LOOM_LAN_PORT:-8080}:8080"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      loom:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - internal
+
+networks:
+  internal: {}

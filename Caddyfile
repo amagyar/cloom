@@ -1,0 +1,26 @@
+# cloom-runner proxy: the only LAN-facing listener.
+#
+# loom-serve has no authentication. The inference endpoints and read-only health checks are
+# forwarded; everything else is rejected here so it stays reachable from the host alone,
+# through the admin port bound to 127.0.0.1. To change what the LAN can reach, edit the
+# allowlist below: no image rebuild is needed.
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	# Inference endpoints and read-only health checks.
+	# /v1/models is an exact match: /v1/models/register and the other administration
+	# routes below it do not match.
+	@allowed path /v1/chat/completions /v1/models /v1/embeddings /v1/audio/* /v1/images/* /healthz /readyz
+	handle @allowed {
+		reverse_proxy loom:8080
+	}
+
+	# Model registration and removal, executable variants, pool and device trimming,
+	# status, log streams and the dashboard.
+	handle {
+		respond 403
+	}
+}
