@@ -181,7 +181,9 @@ jobs:
           export LOOM_PACKAGES=tiny-text LOOM_SERVE_ARGS="--device=task --pool_backing=fixed"
           $DC up -d --wait
       - name: Locked memory is unlimited in the running server
-        run: $DC exec loom sh -c 'test "$(ulimit -l)" = unlimited'
+        run: |
+          limit="$($DC exec loom sh -c 'ulimit -l')"
+          test "$limit" = unlimited
       - name: Chat through the proxy returns the documented reply
         run: |
           set -euo pipefail
