@@ -87,9 +87,14 @@ Manual acceptance: `docs/manual-acceptance.md` lists the hardware checks, one se
 
 The development loop from a machine without Docker or a GPU is therefore: edit, push, let CI build and check; on `main` the edge image appears on Docker Hub; on the box, `git pull` for the compose files, `docker compose pull`, `docker compose up -d`, then the checklist steps.
 
+### D12: The SYS_NICE capability
+Manual acceptance on the Strix Halo box found what CI cannot. With only the device nodes, the groups and unlimited memlock, the first request failed with `PERMISSION_DENIED; [memory_create] libamdf ERRNO status 0x1` on a 16 MiB allocation that asked for NUMA node 0 as its placement. Loom places its GPU staging memory through `set_mempolicy(2)` and `mbind(2)`, and Docker's default seccomp profile allows those calls only in a container that holds `CAP_SYS_NICE`; otherwise they return `EPERM`. Neither SDK version avoids it, and an empty server never allocates staging memory, so the preflight's empty-server check passed while serving could not.
+
+The run recipe now grants `cap_add: SYS_NICE` and nothing more, and the preflight calls `set_mempolicy(MPOL_DEFAULT, NULL, 0)` itself (through Python's `ctypes`) and fails, naming the capability, when the call is refused. The one upstream report of `loom-serve` in Docker on this hardware (hrx-system #3589) describes the same grant: "Docker, hardened (cap-drop ALL + SYS_NICE)". Alternatives rejected: `seccomp=unconfined` removes the filter for every syscall; disabling SELinux labeling would not have helped, because SELinux was not the cause; a custom seccomp profile allowing the three calls is one more artifact to keep in step with Docker's. Dropping all other capabilities, as that report does, is a reasonable hardening step that this change leaves alone until it is verified on the GPU path.
+
 ## Risks / Trade-offs
 
-- [CI has no GPU, so device grants, the active wait and real model sizes stay unverified until the owner runs the checklist] -> Manual acceptance is tracked as tasks; the CI summary names the checklist and its CPU-only coverage.
+- [CI has no GPU, so device grants, the active wait and real model sizes stay unverified until the owner runs the checklist] -> Manual acceptance is tracked as tasks; the CI summary names the checklist and its CPU-only coverage. It has already earned its place: the first request needs NUMA memory placement, which Docker's default filter refuses without `SYS_NICE` (decision D12). The grant is in the compose file and the preflight tests the call, so that failure is caught before a download rather than after one.
 - [Docker would create a missing data directory owned by root] -> The preflight refuses to start on a missing or unwritable directory (spec: model-fetch).
 - [An idle server keeps the GPU at full clock and ~28 W on 0.3.0 (hrx-system #3589, open)] -> Accept for now and watch the issue; if it matters, run the server on demand rather than always-on, since startup after caching is quick.
 - [The 0.2.0 weight loader fails under the stock 8 MiB memlock] -> Unlimited memlock in the run recipe; covered by spec (gpu-passthrough).
