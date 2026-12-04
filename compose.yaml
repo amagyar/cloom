@@ -25,6 +25,12 @@ services:
     # The 0.2.0 weight loader pins more memory than the stock limit allows.
     ulimits:
       memlock: -1
+    # Loom places its GPU staging memory on a NUMA node. Docker's default syscall filter
+    # refuses the placement calls (set_mempolicy, mbind) unless the container has this
+    # capability, and without it the first request fails with
+    # PERMISSION_DENIED [memory_create]. The preflight tests the call directly.
+    cap_add:
+      - SYS_NICE
     environment:
       LOOM_DATA_DIR: /data
       LOOM_DATA_HOST: ${LOOM_DATA_DIR:-./data}
