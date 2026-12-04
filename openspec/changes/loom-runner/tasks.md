@@ -4,7 +4,7 @@
 
 - [x] 1.1 Commit the planning artifacts together with a `.gitignore` that keeps `data/` and runtime state out of git, and verify `git status` is clean afterwards and the commit is on `main`
 - [ ] 1.2 Write the Dockerfile per design D1/D2 (Ubuntu 24.04 base, Python 3.12 with venv, non-root `loom` user with `render` and `video` supplemental groups, a `SDK_VERSION` build argument installing `hrx-loom[hf]==<version>` into `/opt/loom/.venv`, the entrypoint wrapper on PATH) and verify, through the CI build job in group 2, that `cloom-runner:0.2.0` and `cloom-runner:0.3.0` both build and each reports the non-root user
-- [ ] 1.3 Add the build script that builds both tags from the one Dockerfile (used by CI and by anyone with Docker) and verify the installed `hrx-loom` version matches each tag and that a command through `/opt/loom/.venv/bin` resolves on both tags
+- [x] 1.3 Add the build script that builds both tags from the one Dockerfile (used by CI and by anyone with Docker) and verify the installed `hrx-loom` version matches each tag and that a command through `/opt/loom/.venv/bin` resolves on both tags
 
 ## 2. CI: build and image checks
 
@@ -22,9 +22,9 @@
 
 - [ ] 4.1 Implement the `preflight` subcommand's discovery report (SDK version and tag, `loom-run --list_drivers`, `loom-run --list_devices=amdgpu`) and verify in CI that it runs on a GPU-less runner, lists the `amdgpu` driver and reports no device without failing
 - [ ] 4.2 Implement the empty-server access check and verify in CI that, with no device granted, the preflight fails naming the device node and error instead of continuing
-- [ ] 4.3 Add the host-facts report (kernel version, the TTM pages limit and the device's `gtt_total` in GiB, MemTotal and MemAvailable) and verify in CI that the printed values match the runner's `/proc/meminfo` and that a missing TTM module prints `unavailable` instead of failing
+- [ ] 4.3 Add the host-facts report (kernel version, the TTM pages limit and the device's `gtt_total` in GiB, MemTotal and MemAvailable, and the locked-memory limit) and verify in CI that the printed values match the runner's `/proc/meminfo`, that a missing TTM module prints `unavailable` instead of failing, and that locked memory reports `unlimited` on rootful Docker
 - [ ] 4.4 Add the data-directory check (refuse to start when the directory is missing or not writable by the container user, naming the fix) and verify in CI that a missing directory and an unwritable directory both fail with the fix named and an owned directory passes
-- [ ] 4.5 Write `docs/host-guidelines.md` as guidelines only (kernel 6.18.4 or newer and firmware, Docker usable by your user, the TTM check and how the operator would raise it, the SELinux checks with the known one-line options, the firewalld check) and verify it contains no step that changes the host and that every command in it is read-only
+- [x] 4.5 Write `docs/host-guidelines.md` as guidelines only (kernel 6.18.4 or newer and firmware, Docker usable by your user and rootful, the TTM check and how an operator would raise it, the SELinux checks with the known one-line options, the firewalld check) and verify that it describes no automation and that the project ships nothing (script, override file or workflow step) that applies a host change
 
 ## 5. Publishing and release docs
 
@@ -34,19 +34,20 @@
 
 ## 6. Smoke test and docs
 
-- [ ] 6.1 Implement the `smoke` subcommand (fetch the tiny catalog model if absent, serve it on the GPU, wait for readiness, one chat request through the proxy, assert a non-empty reply) and verify in CI that `smoke --help` prints usage and that running it without a GPU stops at the preflight with a clear message
-- [ ] 6.2 Write the README quickstart (a pointer to the host guidelines, `git clone`, create `data/`, `docker compose pull && docker compose up -d`, the first chat from the LAN, the admin API from the box, switching SDK tags) and verify every command it shows is one the manual acceptance checklist exercises and that the compose file it references passes CI validation
-- [ ] 6.3 Write `docs/manual-acceptance.md` (the hardware checks, one section per GPU scenario, with exact commands and expected results) and verify every GPU scenario in the specs has a corresponding checklist step
+- [ ] 6.1 Write `scripts/smoke.sh` on the host per design D7 (fetch the tiny catalog model, serve it on the GPU through the compose project, wait for readiness, one chat request through the proxy, assert completion tokens in the reply) and verify in CI that `scripts/smoke.sh --help` prints usage and that running it without a GPU stops at the preflight with a clear message
+- [ ] 6.2 Write the README quickstart (a pointer to the host guidelines, `git clone`, create `data/`, `docker compose pull` or `scripts/build.sh`, the first chat from the LAN, the admin API from the box, switching SDK tags) and verify every command it shows is one the manual acceptance checklist exercises and that the compose file it references passes CI validation
+- [x] 6.3 Write `docs/manual-acceptance.md` (the hardware checks, one section per GPU scenario, with exact commands and expected results) and verify every GPU scenario in the specs has a corresponding checklist step
 
 ## 7. Manual acceptance (owner, on the Strix Halo box)
 
 - [ ] 7.1 Run the read-only checks from the host guidelines on the box and record the results (kernel, firmware, TTM limit, any SELinux denials, LAN port reachability); verify each check has a recorded pass, or a noted host-side follow-up that is the owner's decision
-- [ ] 7.2 Pull the edge image and run the preflight on the box; verify it lists the gfx1151 device, passes the empty-server access check, and prints host facts that match the box's own sysfs values
+- [ ] 7.2 Pull the edge image and run the preflight on the box; verify it lists the gfx1151 device, passes the empty-server access check, reports unlimited locked memory, and prints host facts that match the box's own sysfs values
 - [ ] 7.3 Fetch `loom-fun/unsloth-Qwen3-0.6B-loom` through the compose project; verify the package appears under `data/models` with its `model.json`, that a second fetch downloads no weights, and that the server registers it as ready with no `HF_TOKEN` in its environment
-- [ ] 7.4 Serve the fetched package on the GPU and run `smoke`; verify a chat completion succeeds through the proxy and that the process runs as the non-root user with unlimited memlock
+- [ ] 7.4 Serve the fetched package on the GPU and run `scripts/smoke.sh`; verify a chat completion succeeds through the proxy and that the process runs as the non-root user with unlimited memlock
 - [ ] 7.5 From a second machine on the LAN, verify a chat completion succeeds, a model registration is rejected by the proxy, the same registration works from the box through the admin port, and only the proxy holds a LAN-facing port
 - [ ] 7.6 Verify card flag pass-through and graceful shutdown: serve a card with its documented Quick start flags and confirm they appear verbatim in the server's command line; send SIGTERM during a streaming request and confirm it completes with no device teardown error in the logs
 - [ ] 7.7 Locate the JIT compile cache between two serves of the same package; if it is inside the container filesystem, add a cache volume to compose and confirm CI stays green; verify a restart after the first run reaches readiness quickly
+- [ ] 7.8 Run the failure-behavior checks (section 8 of the checklist): verify a corrupted cached file fails the fetch's verification, and that a broken package shows as a failed registration in `/v1/status` while the server keeps running
 
 ## Workflow follow-up
 
