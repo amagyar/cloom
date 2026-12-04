@@ -47,6 +47,12 @@ curl -sS http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application
 
 The reply is `"content":"bx"`. Podman works too (`DOCKER=podman scripts/build.sh`; `podman compose` needs a Compose provider such as `docker-compose`), including on Apple Silicon with Rosetta. One difference: a rootless Podman cannot raise the locked-memory limit, so its preflight reports `locked memory (memlock)` as a number instead of `unlimited`, and CI's memlock assertion only holds on the rootful Docker of the GitHub runners.
 
+CI runs actionlint in a container, with its own shellcheck, which reports more than a local actionlint may. To run exactly what CI runs:
+
+```sh
+docker run --rm -i rhysd/actionlint:latest - < .github/workflows/ci.yml
+```
+
 ## Publishing
 
 Two repository secrets and one variable, both set on GitHub:
