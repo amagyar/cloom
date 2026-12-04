@@ -13,7 +13,7 @@
 	# Inference endpoints and read-only health checks.
 	# /v1/models is an exact match: /v1/models/register and the other administration
 	# routes below it do not match.
-	@allowed path /v1/chat/completions /v1/models /v1/embeddings /v1/audio/* /v1/images/* /healthz /readyz
+	@allowed path /v1/chat/completions /v1/models /v1/embeddings /v1/audio/* /v1/images/* /healthz /readyz /v1/models/register
 	handle @allowed {
 		reverse_proxy loom:8080
 	}
