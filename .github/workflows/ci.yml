@@ -26,8 +26,8 @@ jobs:
     name: Lint and validate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Install the OpenSpec CLI
@@ -59,7 +59,7 @@ jobs:
       matrix:
         sdk: ["0.2.0", "0.3.0"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Build
         run: docker build --build-arg SDK_VERSION=${{ matrix.sdk }} --tag cloom-runner:${{ matrix.sdk }} .
       - name: The installed SDK version matches the tag
@@ -69,7 +69,9 @@ jobs:
       - name: loom-serve starts
         run: docker run --rm --entrypoint loom-serve cloom-runner:${{ matrix.sdk }} --help > /dev/null
       - name: The AMD GPU driver is compiled in
-        run: docker run --rm --entrypoint loom-run cloom-runner:${{ matrix.sdk }} --list_drivers | grep -qw amdgpu
+        run: |
+          drivers="$(docker run --rm --entrypoint loom-run cloom-runner:${{ matrix.sdk }} --list_drivers)"
+          grep -qw amdgpu <<<"$drivers"
       - name: The entrypoint prints usage
         run: |
           docker run --rm cloom-runner:${{ matrix.sdk }} --help > /dev/null
@@ -89,7 +91,7 @@ jobs:
     env:
       LOOM_SDK: ${{ matrix.sdk }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Build
         run: docker build --build-arg SDK_VERSION="$LOOM_SDK" --tag cloom-runner:"$LOOM_SDK" .
       - name: Data directory owned by this user
@@ -220,7 +222,7 @@ jobs:
       matrix:
         sdk: ["0.2.0", "0.3.0"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Check for Docker Hub credentials
         id: credentials
         env:
@@ -233,7 +235,7 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "No Docker Hub secrets (DOCKERHUB_USERNAME, DOCKERHUB_TOKEN) or no DOCKERHUB_REPO variable: not publishing."
           fi
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         if: steps.credentials.outputs.ready == 'true'
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
