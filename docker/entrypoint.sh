@@ -91,22 +91,38 @@ locked_memory_fact() {
 
 # ---------------------------------------------------------------------- fetch
 
+# After a failed fetch without a named preset, say what to type. The SDK's own message
+# ("preset: select explicitly") does not, and the obvious shorthand, SOURCE:PRESET,
+# corrupts the repository name on SDK 0.2.0 and 0.3.0.
+fetch_hint() {
+  case " $* " in
+    *" --preset "*|*" --list "*|*" --dry-run "*) return 0 ;;
+  esac
+  say "hint: a card can ship several presets, and then one must be named. For loom-fun cards on Strix Halo that is usually chat:" >&2
+  say "  fetch $1 --preset chat" >&2
+  say "  fetch $1 --list        shows the presets a card offers" >&2
+}
+
 cmd_fetch() {
   if [ $# -eq 0 ] || [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
     usage
     if [ $# -eq 0 ]; then
-      fail "fetch needs a source, for example: fetch huggingface:loom-fun/unsloth-Qwen3-0.6B-loom"
+      fail "fetch needs a source, for example: fetch huggingface:loom-fun/unsloth-Qwen3-0.6B-loom --preset chat"
     fi
     return 0
   fi
-  local card package
+  local card package status
   check_data_dir
   ensure_home
   # loom-fetch installs to ./<model id> relative to the working directory unless --output
   # is given, so packages land under models/ with their namespace preserved.
   cd "$LOOM_MODELS_DIR"
   # It prints the installed card path on stdout and its progress on stderr.
-  card="$(loom-fetch "$@")"
+  card="$(loom-fetch "$@")" && status=0 || status=$?
+  if [ "$status" -ne 0 ]; then
+    fetch_hint "$@"
+    exit "$status"
+  fi
   case "$card" in
     */model.json)
       # The card decides its own id, so the install directory is not always the repo name.
