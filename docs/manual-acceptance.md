@@ -39,6 +39,7 @@ docker compose run --rm loom preflight
 **Expected:**
 - Under discovery, the AMD GPU is listed (a gfx1151 device).
 - `ok    device amdgpu opened: an empty server reached ready`.
+- `ok    locked memory (memlock): unlimited` and `ok    NUMA memory placement (set_mempolicy): allowed`. The second matters: without it the first request fails with `PERMISSION_DENIED [memory_create]` (see the host guidelines).
 - The host facts equal the box's own values: `uname -r`, and the TTM limit and GTT total you get from the commands in the host guidelines.
 - `ok    preflight passed`, exit status 0.
 
