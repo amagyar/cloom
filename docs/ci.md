@@ -9,7 +9,7 @@ On every push and every pull request (`.github/workflows/ci.yml`):
 | Job | What it proves |
 |---|---|
 | Lint and validate | The OpenSpec artifacts validate (`--strict`, for every change that has specs), `shellcheck` passes on the shell scripts, `actionlint` passes on the workflow |
-| Build and check image (SDK 0.2.0 and 0.3.0) | Each tag builds; the installed `hrx-loom` version equals the tag; the process is not root; `loom-serve --help` runs; the `amdgpu` driver is compiled in; the entrypoint prints usage |
+| Build and check image (SDK 0.2.0 and 0.3.0) | Each tag builds through `scripts/build.sh`, the same script as locally; the installed `hrx-loom` version equals the tag; the process is not root; `loom-serve --help` runs; the `amdgpu` driver is compiled in; the entrypoint prints usage |
 | CPU end-to-end (SDK 0.2.0 and 0.3.0) | The compose project parses without GPU grants; the preflight fails without a GPU naming the device nodes, passes on the CPU device, reports the host's own numbers and unlimited locked memory, and refuses a missing or unwritable data directory; the smoke script stops at the preflight; the SDK's tiny CPU model is fetched, served through the full stack, and answers through the proxy with its documented reply; the proxy rejects administration; the host keeps administrative access; only the proxy publishes a LAN port |
 
 The end-to-end job is the reason the project has a `compose.cpu.yaml`: it clears the GPU grants so the same compose files run on a machine without an AMD GPU.
@@ -46,6 +46,12 @@ curl -sS http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application
 ```
 
 The reply is `"content":"bx"`. Podman works too (`DOCKER=podman scripts/build.sh`; `podman compose` needs a Compose provider such as `docker-compose`), including on Apple Silicon with Rosetta. One difference: a rootless Podman cannot raise the locked-memory limit, so its preflight reports `locked memory (memlock)` as a number instead of `unlimited`, and CI's memlock assertion only holds on the rootful Docker of the GitHub runners.
+
+CI runs actionlint in a container, with its own shellcheck, which reports more than a local actionlint may. To run exactly what CI runs:
+
+```sh
+docker run --rm -i rhysd/actionlint:latest - < .github/workflows/ci.yml
+```
 
 ## Publishing
 

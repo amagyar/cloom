@@ -18,6 +18,12 @@ For a published image, set two values in `.env`: `LOOM_IMAGE=<dockerhub-user>/cl
 docker compose pull
 ```
 
+Or build locally instead (the default image name in `compose.yaml` then fits as it is):
+
+```sh
+scripts/build.sh
+```
+
 ## 1. Host guideline checks (task 7.1)
 
 Run the read-only checks in [host-guidelines.md](host-guidelines.md) and note each result: kernel version, firmware, the TTM limit and `mem_info_gtt_total`, `getenforce` and any denials on `/dev/kfd`, and whether the LAN port is reachable.

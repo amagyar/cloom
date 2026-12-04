@@ -61,7 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Build
-        run: docker build --build-arg SDK_VERSION=${{ matrix.sdk }} --tag cloom-runner:${{ matrix.sdk }} .
+        run: scripts/build.sh ${{ matrix.sdk }}
       - name: The installed SDK version matches the tag
         run: test "$(docker run --rm cloom-runner:${{ matrix.sdk }} version)" = "${{ matrix.sdk }}"
       - name: Runs as a non-root user
@@ -93,7 +93,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Build
-        run: docker build --build-arg SDK_VERSION="$LOOM_SDK" --tag cloom-runner:"$LOOM_SDK" .
+        run: scripts/build.sh "$LOOM_SDK"
       - name: Data directory owned by this user
         run: |
           mkdir -p data
@@ -139,6 +139,8 @@ jobs:
           output="$($DC run --rm --no-deps loom preflight --device=task 2>&1)"
           printf '%s\n' "$output"
           grep -q 'preflight passed' <<<"$output"
+          grep -q 'drivers compiled into this SDK: .*amdgpu' <<<"$output"
+          grep -q 'no AMD GPU is visible' <<<"$output"
           grep -q "RAM: total $total GiB" <<<"$output"
           grep -q 'locked memory (memlock): unlimited' <<<"$output"
           if [ -r /sys/module/ttm/parameters/pages_limit ]; then
@@ -178,6 +180,10 @@ jobs:
         run: |
           export LOOM_PACKAGES=tiny-text LOOM_SERVE_ARGS="--device=task --pool_backing=fixed"
           $DC up -d --wait
+      - name: Locked memory is unlimited in the running server
+        run: |
+          limit="$($DC exec loom sh -c 'ulimit -l')"
+          test "$limit" = unlimited
       - name: Chat through the proxy returns the documented reply
         run: |
           set -euo pipefail
