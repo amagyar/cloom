@@ -1,0 +1,263 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+# GitHub-hosted runners only: no GPU, and nothing that can reach a private machine.
+# What CI does not cover is listed in docs/manual-acceptance.md.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: cloom-runner
+  SDK_DEFAULT: "0.2.0"
+  # The compose project without its GPU grants, for a machine that has no AMD GPU.
+  DC: docker compose -f compose.yaml -f compose.cpu.yaml
+
+jobs:
+  lint:
+    name: Lint and validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the OpenSpec CLI
+        run: npm install --global @fission-ai/openspec@2.2.0
+      - name: Validate the OpenSpec artifacts
+        # A change that is still proposal-only has no specs to validate and would fail
+        # `--all`, so validate every change that has specs.
+        run: |
+          set -euo pipefail
+          for change in openspec/changes/*/; do
+            name="$(basename "$change")"
+            if [ -d "$change/specs" ]; then
+              openspec validate --strict "$name"
+            else
+              echo "skip $name: proposal only, no specs yet"
+            fi
+          done
+      - name: shellcheck
+        run: shellcheck docker/entrypoint.sh scripts/*.sh
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest -color
+
+  build:
+    name: Build and check image (SDK ${{ matrix.sdk }})
+    runs-on: ubuntu-latest
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ["0.2.0", "0.3.0"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build --build-arg SDK_VERSION=${{ matrix.sdk }} --tag cloom-runner:${{ matrix.sdk }} .
+      - name: The installed SDK version matches the tag
+        run: test "$(docker run --rm cloom-runner:${{ matrix.sdk }} version)" = "${{ matrix.sdk }}"
+      - name: Runs as a non-root user
+        run: test "$(docker run --rm --entrypoint id cloom-runner:${{ matrix.sdk }} -u)" != 0
+      - name: loom-serve starts
+        run: docker run --rm --entrypoint loom-serve cloom-runner:${{ matrix.sdk }} --help > /dev/null
+      - name: The AMD GPU driver is compiled in
+        run: docker run --rm --entrypoint loom-run cloom-runner:${{ matrix.sdk }} --list_drivers | grep -qw amdgpu
+      - name: The entrypoint prints usage
+        run: |
+          docker run --rm cloom-runner:${{ matrix.sdk }} --help > /dev/null
+          docker run --rm cloom-runner:${{ matrix.sdk }} fetch --help > /dev/null
+          docker run --rm cloom-runner:${{ matrix.sdk }} serve --help > /dev/null
+      - name: The smoke test prints usage
+        run: scripts/smoke.sh --help > /dev/null
+
+  e2e-cpu:
+    name: CPU end-to-end (SDK ${{ matrix.sdk }})
+    runs-on: ubuntu-latest
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ["0.2.0", "0.3.0"]
+    env:
+      LOOM_SDK: ${{ matrix.sdk }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build --build-arg SDK_VERSION="$LOOM_SDK" --tag cloom-runner:"$LOOM_SDK" .
+      - name: Data directory owned by this user
+        run: |
+          mkdir -p data
+          echo "LOOM_UID=$(id -u)" >> "$GITHUB_ENV"
+          echo "LOOM_GID=$(id -g)" >> "$GITHUB_ENV"
+      - name: The compose project parses without GPU grants
+        run: |
+          set -euo pipefail
+          config="$($DC config)"
+          grep -q 'host_ip: 127.0.0.1' <<<"$config"
+          grep -q 'published: "8170"' <<<"$config"
+          grep -q 'host_ip: 0.0.0.0' <<<"$config"
+          grep -q 'published: "8080"' <<<"$config"
+          grep -q 'target: /data' <<<"$config"
+          if grep -qE '^\s+devices:|/dev/kfd' <<<"$config"; then
+            echo "the cpu override did not remove the GPU grants" >&2
+            exit 1
+          fi
+      - name: Preflight without a GPU fails, naming the device nodes
+        run: |
+          set +e
+          output="$($DC run --rm --no-deps loom preflight 2>&1)"
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          test "$status" -ne 0
+          grep -q '/dev/kfd is missing' <<<"$output"
+          grep -q 'no /dev/dri/renderD' <<<"$output"
+      - name: The smoke test stops at the preflight without a GPU
+        run: |
+          set +e
+          output="$(COMPOSE="$DC" scripts/smoke.sh 2>&1)"
+          status=$?
+          set -e
+          printf '%s\n' "$output" | tail -n 12
+          test "$status" -ne 0
+          grep -q '==> preflight' <<<"$output"
+          grep -q '/dev/kfd is missing' <<<"$output"
+      - name: Preflight on the CPU device passes and reports the host's own numbers
+        run: |
+          set -euo pipefail
+          total="$(awk '/^MemTotal:/ {printf "%.1f", $2 / 1048576}' /proc/meminfo)"
+          output="$($DC run --rm --no-deps loom preflight --device=task 2>&1)"
+          printf '%s\n' "$output"
+          grep -q 'preflight passed' <<<"$output"
+          grep -q "RAM: total $total GiB" <<<"$output"
+          grep -q 'locked memory (memlock): unlimited' <<<"$output"
+          if [ -r /sys/module/ttm/parameters/pages_limit ]; then
+            grep -q 'GPU-usable memory (GTT): [0-9]' <<<"$output"
+          else
+            grep -q 'GTT): unavailable' <<<"$output"
+          fi
+      - name: The data directory is checked before use
+        run: |
+          set +e
+          output="$($DC run --rm --no-deps -e LOOM_DATA_DIR=/nonexistent loom preflight --device=task 2>&1)"
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          test "$status" -ne 0
+          grep -q 'does not exist' <<<"$output"
+          grep -q 'mkdir -p ./data' <<<"$output"
+          sudo mkdir -p data-root
+          sudo chown root:root data-root
+          set +e
+          output="$(LOOM_DATA_DIR="$PWD/data-root" $DC run --rm --no-deps loom preflight --device=task 2>&1)"
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          test "$status" -ne 0
+          grep -q "not writable by uid $(id -u)" <<<"$output"
+          sudo rm -rf data-root
+      - name: Fetch the SDK's tiny CPU model
+        run: |
+          set -euo pipefail
+          url="https://raw.githubusercontent.com/ROCm/hrx-system/v${LOOM_SDK}/loom/docs/examples/serving/model-publication/model/tiny-text/model.json"
+          output="$($DC run --rm --no-deps loom fetch "$url" --output=tiny-text 2>&1)"
+          printf '%s\n' "$output" | tail -n 3
+          test -f data/models/tiny-text/model.json
+          grep -q 'LOOM_PACKAGES=tiny-text' <<<"$output"
+      - name: Start the stack on the CPU device
+        run: |
+          export LOOM_PACKAGES=tiny-text LOOM_SERVE_ARGS="--device=task --pool_backing=fixed"
+          $DC up -d --wait
+      - name: Chat through the proxy returns the documented reply
+        run: |
+          set -euo pipefail
+          reply="$(curl -fsS -m 60 http://127.0.0.1:8080/v1/chat/completions \
+            -H 'Content-Type: application/json' \
+            -d '{"model":"example/tiny-text","messages":[{"role":"user","content":"abxa"}],"max_tokens":2}' \
+            | jq -er '.choices[0].message.content')"
+          echo "reply: $reply"
+          test "$reply" = "bx"
+      - name: The proxy rejects administration
+        run: |
+          code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+            -d '{"model":"x"}' http://127.0.0.1:8080/v1/models/register)"
+          echo "register through the proxy: HTTP $code"
+          test "$code" = "403"
+      - name: The host keeps administrative access
+        run: curl -fsS -m 10 http://127.0.0.1:8170/v1/status > /dev/null
+      - name: Only the proxy publishes a LAN port
+        run: |
+          test "$($DC port loom 8080)" = "127.0.0.1:8170"
+          test "$($DC port proxy 8080)" = "0.0.0.0:8080"
+      - name: Coverage summary
+        if: always()
+        run: |
+          {
+            echo "## Coverage: CPU only"
+            echo "CI has no GPU. It builds both SDK tags, checks each image, and serves the SDK's tiny CPU model through the full stack (server and proxy)."
+            echo "Device grants, the active completion wait and real model sizes are verified by hand: see \`docs/manual-acceptance.md\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Stop the stack
+        if: always()
+        run: $DC down -v
+
+  publish:
+    name: Publish to Docker Hub (SDK ${{ matrix.sdk }})
+    runs-on: ubuntu-latest
+    needs: [build, e2e-cpu]
+    # Pushes only: never a pull request, so a pull request cannot reach the credentials.
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ["0.2.0", "0.3.0"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for Docker Hub credentials
+        id: credentials
+        env:
+          HAS_CREDENTIALS: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+          HAS_REPOSITORY: ${{ vars.DOCKERHUB_REPO != '' }}
+        run: |
+          if [ "$HAS_CREDENTIALS" = "true" ] && [ "$HAS_REPOSITORY" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "No Docker Hub secrets (DOCKERHUB_USERNAME, DOCKERHUB_TOKEN) or no DOCKERHUB_REPO variable: not publishing."
+          fi
+      - uses: docker/login-action@v3
+        if: steps.credentials.outputs.ready == 'true'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Compute tags
+        id: tags
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          REPO: ${{ vars.DOCKERHUB_REPO }}
+          SDK: ${{ matrix.sdk }}
+          SDK_DEFAULT: ${{ env.SDK_DEFAULT }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tags="$(scripts/ci-tags.sh | sed 's/^/--tag /' | tr '\n' ' ')"
+          echo "tags: $tags"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - name: Build and push
+        if: steps.credentials.outputs.ready == 'true'
+        run: |
+          docker buildx build --platform linux/amd64 \
+            --build-arg SDK_VERSION="${{ matrix.sdk }}" \
+            --build-arg VCS_REF="${{ github.sha }}" \
+            ${{ steps.tags.outputs.tags }} \
+            --push .
