@@ -96,27 +96,63 @@ export LOOM_PACKAGES="$package"
 
 lan_port="$("${compose[@]}" port proxy 8080 | sed 's/.*://' | tr -d '[:space:]')"
 base="http://127.0.0.1:$lan_port"
-# Model readiness is asked on the admin port. /ready is for a client about to send its
-# first request, and the proxy forwards only the inference routes and the two health
-# checks (/healthz, /readyz), so through the proxy it is a 403.
 admin_port="$("${compose[@]}" port loom 8080 | sed 's/.*://' | tr -d '[:space:]')"
 admin="http://127.0.0.1:$admin_port"
 
-step "wait for the model to be ready ($admin/ready; weights load on first use)"
-code=000
+# Model readiness comes from /v1/status on the admin port: per model, loom.registration
+# moves registered -> preparing -> ready, or ends in failed. That document exists on every
+# SDK release. The /ready route the current documentation describes does not: it is not in
+# 0.2.0 or 0.3.0, which answer "unknown service endpoint".
+status_url="$admin/v1/status"
+registrations=""
+
+# One line per model: its loom.registration. Works on compact or spaced JSON.
+registration_states() {
+  curl -fsS -m 10 "$status_url" 2>/dev/null \
+    | grep -o '"registration"[[:space:]]*:[[:space:]]*"[a-z_]*"' \
+    | sed 's/.*"\([a-z_]*\)"$/\1/' || true
+}
+
+# Succeeds when at least one model is registered and every one of them reports ready.
+all_ready() {
+  [ -n "$1" ] || return 1
+  ! grep -qvx ready <<<"$1"
+}
+
+show_status() {
+  printf -- '--- %s ---\n' "$status_url" >&2
+  curl -fsS -m 10 "$status_url" 2>/dev/null | head -c 2500 >&2 || true
+  printf '\n--- last server log lines ---\n' >&2
+  "${compose[@]}" logs --no-log-prefix --tail 20 loom >&2 || true
+}
+
+step "wait for the model to be ready ($status_url)"
+deadline=$((SECONDS + ${SMOKE_TIMEOUT:-600}))
 waited=0
-for _ in $(seq 1 "$(( ${SMOKE_TIMEOUT:-600} / 2 ))"); do
-  code="$(curl -s -o /dev/null -w '%{http_code}' -m 5 "$admin/ready" || true)"
-  [ "$code" = "200" ] && break
+while :; do
+  registrations="$(registration_states)"
+  if all_ready "$registrations"; then
+    break
+  fi
+  case "$registrations" in
+    *failed*) break ;;   # a failed registration does not recover by waiting
+  esac
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    break
+  fi
   sleep 2
   waited=$((waited + 2))
   if [ $((waited % 20)) -eq 0 ]; then
-    printf '... still waiting for the model (HTTP %s after %ss)\n' "$code" "$waited"
+    printf '... still waiting (registrations: %s, %ss)\n' "$(printf '%s' "$registrations" | tr '\n' ',' | sed 's/,$//')" "$waited"
   fi
 done
-if [ "$code" != "200" ]; then
-  "${compose[@]}" logs --no-log-prefix --tail 20 loom >&2 || true
-  fail "the model did not become ready (last /ready status on the admin port: HTTP $code)"
+if grep -q failed <<<"$registrations"; then
+  show_status
+  fail "the model's registration failed; its error is in /v1/status above"
+fi
+if ! all_ready "$registrations"; then
+  show_status
+  fail "the model did not become ready within ${SMOKE_TIMEOUT:-600}s (registrations: $(printf '%s' "$registrations" | tr '\n' ',' | sed 's/,$//'))"
 fi
 
 step "one chat request through the proxy"
