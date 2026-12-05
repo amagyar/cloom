@@ -96,17 +96,27 @@ export LOOM_PACKAGES="$package"
 
 lan_port="$("${compose[@]}" port proxy 8080 | sed 's/.*://' | tr -d '[:space:]')"
 base="http://127.0.0.1:$lan_port"
+# Model readiness is asked on the admin port. /ready is for a client about to send its
+# first request, and the proxy forwards only the inference routes and the two health
+# checks (/healthz, /readyz), so through the proxy it is a 403.
+admin_port="$("${compose[@]}" port loom 8080 | sed 's/.*://' | tr -d '[:space:]')"
+admin="http://127.0.0.1:$admin_port"
 
-step "wait for the model to answer on $base (weights load on first use)"
+step "wait for the model to be ready ($admin/ready; weights load on first use)"
 code=000
+waited=0
 for _ in $(seq 1 "$(( ${SMOKE_TIMEOUT:-600} / 2 ))"); do
-  code="$(curl -s -o /dev/null -w '%{http_code}' -m 5 "$base/ready" || true)"
+  code="$(curl -s -o /dev/null -w '%{http_code}' -m 5 "$admin/ready" || true)"
   [ "$code" = "200" ] && break
   sleep 2
+  waited=$((waited + 2))
+  if [ $((waited % 20)) -eq 0 ]; then
+    printf '... still waiting for the model (HTTP %s after %ss)\n' "$code" "$waited"
+  fi
 done
 if [ "$code" != "200" ]; then
   "${compose[@]}" logs --no-log-prefix --tail 20 loom >&2 || true
-  fail "the model did not become ready (last /ready status: HTTP $code)"
+  fail "the model did not become ready (last /ready status on the admin port: HTTP $code)"
 fi
 
 step "one chat request through the proxy"
